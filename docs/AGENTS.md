@@ -146,8 +146,77 @@ tail -f simulate-marzo.log   # para ver el progreso en vivo
 **Se puede correr en tramos**: el estado (cash, posiciones, trades) vive en
 la base, no en el proceso — así que `-from=2026-04-01 -to=2026-04-30` más
 adelante sigue exactamente donde quedó marzo. Eso sí: **no vuelvas a correr
-un rango de fechas que ya corriste** — no hay protección contra duplicados,
-volvería a ejecutar operaciones para esos días.
+un rango de fechas que ya corriste** — por defecto los días que ya tienen una
+corrida exitosa registrada en `simulation_runs` se saltean, así que un
+`-force` sobre un rango ya simulado **duplica los trades**. Si te pasa, la
+solución es `make rewind-agents` (abajo), no `-force`.
+
+**Una sola simulación a la vez.** `cmd/simulate` y `cmd/rewind-agents` toman
+un *advisory lock* de Postgres (`db.SimulationLockKey`) sobre una conexión
+dedicada antes de escribir nada. Si otra corrida —de esta u otra máquina— ya
+tiene la base tomada, el proceso termina con un error en vez de duplicar
+operaciones. El lock es de sesión: se libera solo cuando el proceso muere,
+así que un `kill -9` no lo deja trabado.
 
 Al terminar (o al final de cada tramo) imprime el resumen final de ambas
 carteras: cash, valor de posiciones, equity total.
+
+## Cómo saber qué días salieron bien
+
+`simulation_runs` es el registro por día de la corrida: `status`
+(`ok`/`error`), `news_analyzed`, cuántos trades hizo cada agente, cuánto
+tardó y el `error_message` si falló.
+
+```sql
+select day, status, news_analyzed, risky_trades, conservative_trades,
+       duration_ms / 1000 as seg, error_message
+from simulation_runs where day >= '2026-05-01' order by day;
+```
+
+`news_analyzed` menor que `AGENTS_MAX_NEWS_PER_DAY` significa que el LLM
+falló en algunos análisis (por timeout) y ese día se simuló con menos
+información — no que fuera un día sin noticias. Para verificar que el cash de
+una cartera sea coherente con su propio historial:
+
+```sql
+select p.risk_profile,
+       p.cash_cents / 100.0 as cash_en_db,
+       (extract(month from p.last_funded_month) - 2) * p.monthly_allowance_cents / 100.0
+         + sum(case when t.side = 'buy' then -1 else 1 end * t.quantity * t.price_cents) / 100.0
+         as cash_esperado
+from portfolios p left join trades t on t.portfolio_id = p.id
+group by p.risk_profile, p.cash_cents, p.last_funded_month, p.monthly_allowance_cents;
+```
+
+Las dos columnas tienen que dar lo mismo (0 meses de fondeo en marzo; ajustá
+el `- 2` según cuándo empieza la simulación).
+
+## Rehacer un tramo (`cmd/rewind-agents`)
+
+Borra los trades desde `-from` en adelante y devuelve cash y posiciones al
+estado previo, para poder re-correr ese tramo limpio:
+
+```bash
+make rewind-agents FROM=2026-05-01            # dry-run: solo muestra
+make rewind-agents FROM=2026-05-01 APPLY=1    # aplica
+```
+
+Además de los trades, borra las filas de `simulation_runs` y `agent_feedback`
+del rango (si no, el re-run se saltearía los días como "ya procesados") y
+devuelve `last_funded_month` al mes anterior, para que el tramo se vuelva a
+fondear una sola vez.
+
+El estado se reconstruye **invirtiendo** los trades que se borran sobre el
+estado actual, no reproduciendo la historia desde marzo: `ExecuteTrade` sólo
+suma y resta cash y cantidades, así que la inversa es exacta y no depende del
+orden en que quedaron grabados los trades. Esto importa — el método anterior
+(replay secuencial) dependía del orden y, con una venta sin compra previa en
+el historial, inventaba posiciones fantasma y bloqueaba la corrida.
+
+**Límite conocido:** el rewind es exacto para el período que borra, pero no
+repara errores anteriores a `-from`. El dry-run compara el cash guardado
+contra lo que dice su propio historial (`meses fondeados + trades`) y avisa si
+no cuadra: si avisa, el estado previo a esa fecha ya estaba corrupto y el
+rewind lo hereda. La única forma de arreglar eso es volver a correr todo desde
+marzo con el estado limpio.
+

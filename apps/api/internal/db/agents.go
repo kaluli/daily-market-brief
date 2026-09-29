@@ -430,13 +430,42 @@ func nullableJSON(b []byte) interface{} {
 	return b
 }
 
+// DeleteSimulationRunsFrom drops the simulation_runs rows for `from` onward so
+// cmd/simulate's "already processed?" check doesn't skip days whose trades
+// were just deleted by a rewind. Without this, rewinding a period and
+// re-running it is a silent no-op.
+func (db *DB) DeleteSimulationRunsFrom(ctx context.Context, from time.Time) (int64, error) {
+	res, err := db.ExecContext(ctx, `DELETE FROM simulation_runs WHERE day >= $1`, from.Format("2006-01-02"))
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// DeleteFeedbackFrom drops feedback entries asked on or after `from`. The
+// weekly reviews cmd/simulate stores are stamped with the simulated week they
+// cover, so they describe portfolios that no longer exist after a rewind and
+// would otherwise be duplicated on the re-run.
+func (db *DB) DeleteFeedbackFrom(ctx context.Context, from time.Time) (int64, error) {
+	res, err := db.ExecContext(ctx, `DELETE FROM agent_feedback WHERE asked_at >= $1`, from.Format("2006-01-02"))
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // RewindPortfolio atomically deletes every trade executed on or after
-// `from`, replaces the portfolio's open positions with `positions`, and sets
-// cash_cents to `cashCents`. Used by cmd/rewind-agents to safely redo a
-// period of the simulation (instead of re-running cmd/simulate over
-// already-processed days, which has no idempotency guard and would
-// duplicate trades).
-func (db *DB) RewindPortfolio(ctx context.Context, portfolioID uuid.UUID, from time.Time, cashCents int64, positions []Position) error {
+// `from`, replaces the portfolio's open positions with `positions`, sets
+// cash_cents to `cashCents` and rewinds last_funded_month to
+// `lastFundedMonth`. Used by cmd/rewind-agents to safely redo a period of the
+// simulation (instead of re-running cmd/simulate over already-processed days,
+// which has no idempotency guard and would duplicate trades).
+//
+// last_funded_month is rewound because the caller also removes the
+// fictitious allowance for the months it is undoing: re-processing any day of
+// those months has to fund them again, exactly like the first time. A nil
+// value leaves the column untouched (no funding was ever applied).
+func (db *DB) RewindPortfolio(ctx context.Context, portfolioID uuid.UUID, from time.Time, cashCents int64, positions []Position, lastFundedMonth *time.Time) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -466,6 +495,13 @@ func (db *DB) RewindPortfolio(ctx context.Context, portfolioID uuid.UUID, from t
 		UPDATE portfolios SET cash_cents = $1 WHERE id = $2
 	`, cashCents, portfolioID); err != nil {
 		return err
+	}
+	if lastFundedMonth != nil {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE portfolios SET last_funded_month = $1 WHERE id = $2
+		`, lastFundedMonth.Format("2006-01-02"), portfolioID); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

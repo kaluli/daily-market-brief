@@ -59,11 +59,24 @@ func main() {
 	}
 	defer d.Close()
 
+	ctx := context.Background()
+
+	// One simulation at a time, per database. Two concurrent runs duplicate
+	// each other's trades (there's no idempotency guard) — that corrupted May
+	// 2026, so refuse to start instead.
+	release, locked, err := d.AcquireSimulationLock(ctx, db.SimulationLockKey)
+	if err != nil {
+		log.Fatalf("lock: %v", err)
+	}
+	if !locked {
+		log.Fatalf("ya hay una simulación corriendo contra esta base (pg_try_advisory_lock=%q en la sesión). Esperá a que termine, o matala, antes de arrancar otra.", db.SimulationLockKey)
+	}
+	defer release()
+
 	analyzer, provider := analyst.NewAnalyzerFromEnv()
 	completeFeedback, feedbackProvider := analyst.NewChatCompleterFromEnv()
 	log.Printf("simulate: %s -> %s (analyst: %s, feedback: %s)", from.Format("2006-01-02"), to.Format("2006-01-02"), provider, feedbackProvider)
 
-	ctx := context.Background()
 	weekStart := from
 	totalDays := 0
 
