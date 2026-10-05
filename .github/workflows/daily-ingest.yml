@@ -10,15 +10,18 @@ on:
 
 jobs:
   ingest-summarize:
-    runs-on: ubuntu-latest
-    env:
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+    # Fijado a 24.04 a propósito: la etiqueta ubuntu-latest migra a Ubuntu 26
+    # el 2026-10-19 y este workflow solo necesita curl + git + Go.
+    runs-on: ubuntu-24.04
     steps:
+      # v5+ corre sobre node24; con esto el aviso de Node 20 deprecado
+      # desaparece (ya no hace falta FORCE_JAVASCRIPT_ACTIONS_TO_NODE24).
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
+      # v6+ corre sobre node24 (v5 usaba node20).
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v6
         with:
           go-version: "1.22"
           cache-dependency-path: apps/api/go.sum
