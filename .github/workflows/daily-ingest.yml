@@ -8,6 +8,13 @@ on:
     - cron: "0 12 * * *"
   workflow_dispatch: # Permite ejecutar manualmente desde la pestaña Actions
 
+# GitHub pausa los workflows programados tras 60 días sin commits (así se
+# perdieron del 6 al 19 de diciembre de 2026). El último paso vuelve a
+# habilitar este workflow en cada corrida, lo que reinicia ese plazo.
+permissions:
+  contents: read
+  actions: write
+
 jobs:
   ingest-summarize:
     # Fijado a 24.04 a propósito: la etiqueta ubuntu-latest migra a Ubuntu 26
@@ -37,3 +44,8 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: make summarize
         working-directory: .
+
+      - name: Keep schedule alive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/daily-ingest.yml/enable"

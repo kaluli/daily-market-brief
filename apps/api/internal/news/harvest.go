@@ -37,6 +37,11 @@ func Harvest(ctx context.Context, database *db.DB, configDir string) (int, error
 			all = append(all, items[i])
 		}
 	}
+	return persist(ctx, database, sourcesCfg, weightsCfg, all)
+}
+
+// persist dedupes, scores and stores items (shared by Harvest and Backfill).
+func persist(ctx context.Context, database *db.DB, sourcesCfg *config.NewsSourcesConfig, weightsCfg *config.RankingWeightsConfig, all []RawItem) (int, error) {
 	all = DedupeByURL(all)
 	now := time.Now().UTC()
 	inserted := 0

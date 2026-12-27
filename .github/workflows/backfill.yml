@@ -1,0 +1,35 @@
+# Recupera días que el ingest diario no corrió (por ejemplo, cuando GitHub
+# pausó el workflow programado). Busca las noticias de esos días en GDELT,
+# las guarda y regenera el resumen de cada día. Se corre a mano desde la
+# pestaña Actions → "Backfill news" → Run workflow.
+# GDELT solo busca ~3 meses hacia atrás. Re-correr un rango es seguro.
+name: Backfill news
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: "Primer día (YYYY-MM-DD, UTC)"
+        required: true
+      to:
+        description: "Último día (YYYY-MM-DD, UTC)"
+        required: true
+
+jobs:
+  backfill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.22"
+          cache-dependency-path: apps/api/go.sum
+
+      - name: Backfill
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: make backfill FROM=${{ inputs.from }} TO=${{ inputs.to }}

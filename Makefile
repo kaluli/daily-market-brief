@@ -1,4 +1,4 @@
-.PHONY: up down migrate ingest summarize test install-all bootstrap-local run-api run-web seed-prices agents-run-day agents-feedback simulate
+.PHONY: up down migrate ingest summarize backfill test install-all bootstrap-local run-api run-web seed-prices agents-run-day agents-feedback simulate
 
 # Default day for summarize (today UTC)
 DAY ?= $(shell date -u +%Y-%m-%d)
@@ -17,6 +17,11 @@ ingest:
 
 summarize:
 	cd apps/api && SUMMARIES_PATH=../../summaries go run cmd/summarize/main.go -day=$(DAY)
+
+# Recupera días perdidos desde GDELT (noticias + resumen de cada día).
+# Ejemplo: make backfill FROM=2026-12-06 TO=2026-12-19
+backfill:
+	cd apps/api && CONFIG_DIR=../../config SUMMARIES_PATH=../../summaries go run cmd/backfill/main.go -from=$(FROM) -to=$(TO)
 
 # Load historical prices (run scripts/fetch-prices.sh first, in your own terminal)
 seed-prices:
