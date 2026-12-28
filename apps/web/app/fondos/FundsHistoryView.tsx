@@ -38,9 +38,10 @@ function tint(ret: number): React.CSSProperties {
   return { backgroundColor: ret >= 0 ? `rgba(37, 99, 235, ${strength})` : `rgba(220, 38, 38, ${strength})` };
 }
 
-/** Sin zoom en móvil: ni pellizco ni doble toque. */
+/** Sin zoom en pantallas de móvil: ni pellizco ni doble toque. */
 function useNoZoom() {
   useEffect(() => {
+    if (!window.matchMedia("(max-width: 767px)").matches) return;
     let lastTouch = 0;
     const cancelPinch = (e: Event) => e.preventDefault();
     const onTouchMove = (e: TouchEvent) => {
@@ -94,7 +95,7 @@ export default function FundsHistoryView() {
   const lastDay = data.funds.map((f) => f.months[f.months.length - 1].day).sort().pop()!;
 
   return (
-    <div className="space-y-10 [&_*]:[touch-action:pan-x_pan-y]">
+    <div className="space-y-10 max-md:[&_*]:[touch-action:pan-x_pan-y]">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">Fondos mes a mes</h1>
