@@ -1,6 +1,10 @@
 package agents
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/daily-market-brief/api/internal/textmatch"
+)
 
 // Asset is one tradeable instrument in the fixed universe the investor
 // agents are allowed to operate on. News items mention assets in free text
@@ -26,35 +30,76 @@ var Universe = []Asset{
 	{Ticker: "BITO", Name: "Bitcoin (futures-based)", Class: "crypto"},
 }
 
-// keyword -> ticker, checked in order (most specific first). The first match wins.
-var assetKeywords = []struct {
+// ignoredAssets are names that contain a universe keyword but describe
+// something none of the ETFs tracks (junk bonds are not Treasuries).
+var ignoredAssets = []string{"high yield", "high-yield", "junk bond", "corporate bond", "dividend yield"}
+
+// assetRule maps free text to a ticker. inverse marks names that move against
+// the ETF: when Treasury yields rise, bond prices (TLT) fall.
+type assetRule struct {
 	ticker   string
+	inverse  bool
 	keywords []string
-}{
-	{"BITO", []string{"bitcoin", "crypto", "btc"}},
-	{"GLD", []string{"gold"}},
-	{"USO", []string{"crude oil", "crude", "oil price", "opec", "barrel"}},
-	{"XLE", []string{"energy sector", "energy stocks", "oil & gas companies", "oil and gas companies"}},
-	{"XLF", []string{"bank", "financial sector", "financials", "lender"}},
-	{"TLT", []string{"treasury", "treasuries", "bond market", "bonds", "yield", "interest rate", "rate hike", "rate cut", "fed funds"}},
-	{"UUP", []string{"dollar index", "u.s. dollar", "us dollar", "usd", "currency", "forex", "fx market"}},
-	{"IWM", []string{"small cap", "small-cap", "russell 2000"}},
-	{"QQQ", []string{"nasdaq", "big tech", "tech stocks", "technology sector", "semiconductor", "chipmaker"}},
-	{"SPY", []string{"s&p 500", "s&p500", "stock market", "equities", "equity market", "wall street", "broad market", "index"}},
+}
+
+// Checked in order, most specific first; the first match wins.
+var assetRules = []assetRule{
+	{"BITO", false, []string{"bito", "bitcoin", "crypto", "cryptocurrency", "cryptocurrencies", "btc"}},
+	{"GLD", false, []string{"gld", "gold"}},
+	{"XLE", false, []string{"xle", "energy sector", "energy stock", "energy companies", "oil stock", "oil companies", "oil & gas companies", "oil and gas companies"}},
+	{"USO", false, []string{"uso", "crude", "oil", "brent", "wti", "opec", "barrel"}},
+	{"XLF", false, []string{"xlf", "bank", "bank stock", "financial sector", "financials", "lender"}},
+	{"TLT", false, []string{"rate cut", "tlt"}},
+	{"TLT", true, []string{"yield", "interest rate", "rate hike", "fed funds"}},
+	{"TLT", false, []string{"treasury", "treasuries", "bond market", "bond"}},
+	{"UUP", true, []string{"eur/usd", "gbp/usd"}},
+	{"UUP", false, []string{"uup", "dollar index", "dxy", "u.s. dollar", "us dollar", "usd"}},
+	{"IWM", false, []string{"iwm", "small cap", "small-cap", "russell 2000"}},
+	{"QQQ", false, []string{"qqq", "nasdaq", "big tech", "tech stock", "technology stock", "technology sector", "tech sector", "semiconductor", "chipmaker"}},
+	{"SPY", false, []string{"spy", "s&p 500", "s&p500", "stock market", "us stock", "u.s. stock", "us equities", "u.s. equities", "equities", "equity market", "wall street", "broad market"}},
 }
 
 // MapAssetName maps a free-text asset name (as produced by the investment
-// analyst, e.g. "US Treasury Yields") to a ticker in Universe. ok is false if
-// nothing in the fixed universe plausibly matches — callers should skip it
-// rather than force a trade.
-func MapAssetName(name string) (ticker string, ok bool) {
-	lower := strings.ToLower(name)
-	for _, k := range assetKeywords {
-		for _, kw := range k.keywords {
-			if strings.Contains(lower, kw) {
-				return k.ticker, true
+// analyst, e.g. "US Treasury Yields") to a ticker in Universe. inverse is true
+// when the named asset moves against the ETF, so the caller must flip the
+// directional bias. ok is false if nothing in the fixed universe plausibly
+// matches: callers should skip it rather than force a trade.
+func MapAssetName(name string) (ticker string, inverse, ok bool) {
+	if textmatch.ContainsAny(name, ignoredAssets) {
+		return "", false, false
+	}
+	for _, r := range assetRules {
+		if textmatch.ContainsAny(name, r.keywords) {
+			return r.ticker, r.inverse, true
+		}
+	}
+	return "", false, false
+}
+
+// Direction turns the analyst's bias for one named asset into +1 (the ETF
+// should rise), -1 (it should fall) or 0 (neutral, missing or unmapped).
+func Direction(assetName string, bias map[string]string) (ticker string, dir int) {
+	ticker, inverse, ok := MapAssetName(assetName)
+	if !ok {
+		return "", 0
+	}
+	raw, found := bias[assetName]
+	if !found {
+		for k, v := range bias {
+			if strings.EqualFold(strings.TrimSpace(k), strings.TrimSpace(assetName)) {
+				raw = v
+				break
 			}
 		}
 	}
-	return "", false
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "bullish":
+		dir = 1
+	case "bearish":
+		dir = -1
+	}
+	if inverse {
+		dir = -dir
+	}
+	return ticker, dir
 }

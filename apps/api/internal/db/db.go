@@ -4,6 +4,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"html"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -41,6 +44,26 @@ type NewsItem struct {
 	ImpactScore float64
 	CreatedAt   time.Time
 }
+
+// Description returns the news item's stored body text, if its provider had
+// one, with HTML tags removed.
+func (n NewsItem) Description() string {
+	var raw struct {
+		Description string `json:"description"`
+		Summary     string `json:"summary"`
+	}
+	if json.Unmarshal(n.Raw, &raw) != nil {
+		return ""
+	}
+	text := raw.Description
+	if text == "" {
+		text = raw.Summary
+	}
+	text = html.UnescapeString(htmlTag.ReplaceAllString(text, " "))
+	return strings.Join(strings.Fields(text), " ")
+}
+
+var htmlTag = regexp.MustCompile(`<[^>]*>`)
 
 type DailySummary struct {
 	Day           time.Time

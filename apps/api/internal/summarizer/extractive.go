@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/daily-market-brief/api/internal/db"
+	"github.com/daily-market-brief/api/internal/textmatch"
 )
 
 const (
@@ -19,20 +20,14 @@ const (
 var europaKeywords = []string{
 	"spain", "españa", "español", "madrid", "barcelona", "eurozone", "euro area",
 	"eu ", "e.u.", "european union", "unión europea", "ue ", "ecb", "bce", "europe",
-	"europ", "brussels", "bruselas", "frankfurt", "lagarde", "euro ", "euros", "ftse",
+	"european", "brussels", "bruselas", "frankfurt", "lagarde", "euro ", "euros", "ftse",
 	"cac ", "dax", "ibex", "banco central europeo", "commission europe",
-	"merkel", "scholz", "macron", "sánchez", "sanch", "italy", "italia", "germany",
+	"merkel", "scholz", "macron", "sánchez", "sanchez", "italy", "italia", "germany",
 	"alemania", "france", "francia", "uk ", "reino unido", "brexit",
 }
 
 func isEuropeItem(it *db.NewsItem) bool {
-	text := strings.ToLower(it.Title + " " + it.Source)
-	for _, k := range europaKeywords {
-		if strings.Contains(text, k) {
-			return true
-		}
-	}
-	return false
+	return textmatch.ContainsAny(it.Title+" "+it.Source, europaKeywords)
 }
 
 // ExtractiveSummarizer implements Summarizer without LLM: ranking + strict 100-line format.

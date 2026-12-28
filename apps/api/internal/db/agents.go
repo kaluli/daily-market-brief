@@ -326,22 +326,38 @@ func (db *DB) ExecuteTrade(ctx context.Context, portfolioID uuid.UUID, ticker, s
 	}, nil
 }
 
-// PositionsMarketValueCents sums quantity * latest known price across a
-// portfolio's open positions. Tickers with no price data yet are skipped.
-func (db *DB) PositionsMarketValueCents(ctx context.Context, portfolioID uuid.UUID) (int64, error) {
+// PositionsMarketValueCents sums quantity * last known price on or before
+// asOf across a portfolio's open positions, so a historical run never sees
+// prices from its own future. Tickers with no price data yet are skipped.
+func (db *DB) PositionsMarketValueCents(ctx context.Context, portfolioID uuid.UUID, asOf time.Time) (int64, error) {
 	var cents sql.NullInt64
 	err := db.QueryRowContext(ctx, `
 		SELECT SUM(p.quantity * lp.close_cents)
 		FROM positions p
 		JOIN LATERAL (
-			SELECT close_cents FROM asset_prices ap WHERE ap.ticker = p.ticker ORDER BY ap.day DESC LIMIT 1
+			SELECT close_cents FROM asset_prices ap WHERE ap.ticker = p.ticker AND ap.day <= $2 ORDER BY ap.day DESC LIMIT 1
 		) lp ON true
 		WHERE p.portfolio_id = $1 AND p.quantity > 0
-	`, portfolioID).Scan(&cents)
+	`, portfolioID, asOf.Format("2006-01-02")).Scan(&cents)
 	if err != nil {
 		return 0, err
 	}
 	return cents.Int64, nil
+}
+
+// TotalFundedCents is the fictitious money actually credited to a portfolio:
+// its cash plus everything spent on buys minus everything received from sells.
+// Counting calendar months instead would invent allowances for skipped months.
+func (db *DB) TotalFundedCents(ctx context.Context, portfolioID uuid.UUID) (int64, error) {
+	var cents int64
+	err := db.QueryRowContext(ctx, `
+		SELECT p.cash_cents + COALESCE((
+			SELECT SUM(CASE WHEN t.side = 'buy' THEN 1 ELSE -1 END * t.quantity * t.price_cents)
+			FROM trades t WHERE t.portfolio_id = p.id
+		), 0)
+		FROM portfolios p WHERE p.id = $1
+	`, portfolioID).Scan(&cents)
+	return cents, err
 }
 
 // LatestPriceOnOrBefore returns the last known close price (in cents) for a
