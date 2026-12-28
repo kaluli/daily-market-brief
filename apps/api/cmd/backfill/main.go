@@ -67,6 +67,9 @@ func main() {
 
 	failed := 0
 	for day := from; !day.After(to); day = day.AddDate(0, 0, 1) {
+		if !day.Equal(from) {
+			time.Sleep(news.DayPause) // GDELT throttles bursts of requests
+		}
 		label := day.Format("2006-01-02")
 		n, err := news.Backfill(ctx, d, configDir, day)
 		if err != nil {
