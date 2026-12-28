@@ -50,6 +50,7 @@ type Benchmark struct {
 	Label     string  `json:"label"`
 	ValueEUR  float64 `json:"value_eur"`
 	ReturnPct float64 `json:"return_pct"`
+	ReturnUSD float64 `json:"return_usd_pct"`
 	Drawdown  float64 `json:"max_drawdown_pct"`
 }
 
@@ -153,7 +154,7 @@ func Run(cfg Config, prices Prices, evidence []Evidence) (*Result, error) {
 		res.Settings = r.agent
 		res.Next = r.decide(view{today, prices, evidence, r.acc, !sameWeek(last, next)})
 		passive := r.passive.equity(prices, last) / fx(last)
-		res.Benchmark = Benchmark{r.bench, round2(passive), pct(passive, cfg.Euros), maxDrawdown(usd, r.passive.curve) * 100}
+		res.Benchmark = Benchmark{r.bench, round2(passive), pct(passive, cfg.Euros), pct(passive*fx(last), usd), maxDrawdown(usd, r.passive.curve) * 100}
 		out.Agents = append(out.Agents, res)
 	}
 	out.SharedTrades = sharedTrades(runners[0].acc.trades, runners[1].acc.trades)

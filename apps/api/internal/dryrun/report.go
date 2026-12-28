@@ -23,10 +23,10 @@ func Markdown(r *Result, c Coverage) string {
 	first, last := r.Sessions[0], r.Sessions[len(r.Sessions)-1]
 	fmt.Fprintf(b, "# Dry run: %.0f € ficticios por agente\n\n", r.Config.Euros)
 	fmt.Fprintf(b, "Del %s al %s, %d ruedas. Cada orden se ejecuta al cierre siguiente a la noticia, con %.2f %% de costo por operación.\n\n", first, last, len(r.Sessions), r.Config.CostRate*100)
-	b.WriteString("| Cartera | Valor final | Resultado | Peor caída | Operaciones | Costos |\n|---|---|---|---|---|---|\n")
+	b.WriteString("| Cartera | Valor final | Resultado en euros | Sin el efecto del dólar | Peor caída | Operaciones | Costos |\n|---|---|---|---|---|---|---|\n")
 	for _, a := range r.Agents {
-		fmt.Fprintf(b, "| %s | %.2f € | %+.2f %% | -%.1f %% | %d | $%.2f |\n", a.Label, a.ValueEUR, a.ReturnPct, a.MaxDrawdown, len(a.Trades), a.CostsUSD)
-		fmt.Fprintf(b, "| Referencia: %s | %.2f € | %+.2f %% | -%.1f %% | | |\n", a.Benchmark.Label, a.Benchmark.ValueEUR, a.Benchmark.ReturnPct, a.Benchmark.Drawdown)
+		fmt.Fprintf(b, "| %s | %.2f € | %+.2f %% | %+.2f %% | -%.1f %% | %d | $%.2f |\n", a.Label, a.ValueEUR, a.ReturnPct, a.ReturnUSDPct, a.MaxDrawdown, len(a.Trades), a.CostsUSD)
+		fmt.Fprintf(b, "| Referencia: %s | %.2f € | %+.2f %% | %+.2f %% | -%.1f %% | | |\n", a.Benchmark.Label, a.Benchmark.ValueEUR, a.Benchmark.ReturnPct, a.Benchmark.ReturnUSD, a.Benchmark.Drawdown)
 	}
 	fmt.Fprintf(b, "\nSuperposición media entre los dos: %.0f %% de la cartera. Operaciones en común: %d.\n", r.AvgOverlap, r.SharedTrades)
 	fmt.Fprintf(b, "\nNoticias: %d de %d analizadas (%s), %d relevantes para el mercado.", c.Analyzed, c.News, c.Provider, c.MarketMoves)
