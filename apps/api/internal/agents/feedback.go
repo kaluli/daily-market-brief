@@ -60,7 +60,7 @@ func BuildPortfolioViewRange(ctx context.Context, database *db.DB, profile RiskP
 	if err != nil {
 		return nil, err
 	}
-	positionsValueCents, err := database.PositionsMarketValueCents(ctx, pf.ID)
+	positionsValueCents, err := database.PositionsMarketValueCents(ctx, pf.ID, time.Now().UTC())
 	if err != nil {
 		return nil, err
 	}

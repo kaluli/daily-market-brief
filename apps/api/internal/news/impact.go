@@ -1,10 +1,10 @@
 package news
 
 import (
-	"strings"
 	"time"
 
 	"github.com/daily-market-brief/api/internal/config"
+	"github.com/daily-market-brief/api/internal/textmatch"
 )
 
 // ImpactScore computes a non-LLM impact score from config weights.
@@ -20,19 +20,7 @@ func ImpactScore(item RawItem, cfg *config.RankingWeightsConfig, sourceWeight fl
 	} else if w, ok := cfg.SourceWeights["default"]; ok {
 		score *= w
 	}
-	titleLower := strings.ToLower(item.Title)
-	for level, keywords := range cfg.Keywords {
-		mult := cfg.KeywordScores[level]
-		if mult == 0 {
-			mult = 1.0
-		}
-		for _, kw := range keywords {
-			if strings.Contains(titleLower, strings.ToLower(kw)) {
-				score *= mult
-				break
-			}
-		}
-	}
+	score *= KeywordMultiplier(item.Title, cfg)
 	if len(item.Tickers) > 0 && cfg.TickerBoost > 0 {
 		score *= cfg.TickerBoost
 	}
@@ -50,4 +38,16 @@ func ImpactScore(item RawItem, cfg *config.RankingWeightsConfig, sourceWeight fl
 		score *= decay
 	}
 	return score
+}
+
+// KeywordMultiplier is the part of ImpactScore that comes from the headline's
+// keywords: one multiplier per level with at least one whole-word match.
+func KeywordMultiplier(title string, cfg *config.RankingWeightsConfig) float64 {
+	total := 1.0
+	for level, keywords := range cfg.Keywords {
+		if mult := cfg.KeywordScores[level]; mult != 0 && textmatch.ContainsAny(title, keywords) {
+			total *= mult
+		}
+	}
+	return total
 }

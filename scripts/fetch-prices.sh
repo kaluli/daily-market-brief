@@ -23,12 +23,15 @@ to_epoch() {
 P1=$(to_epoch "$D1")
 P2=$(( $(to_epoch "$D2") + 86400 )) # include the end day
 
-TICKERS=(SPY QQQ IWM XLE XLF TLT GLD USO UUP BITO)
+# EURUSD (dólares por euro) solo lo usa el dry run, que informa en euros.
+TICKERS=(SPY QQQ IWM XLE XLF TLT GLD USO UUP BITO EURUSD)
 UA="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
 
 for T in "${TICKERS[@]}"; do
   echo "Descargando $T ..."
-  URL="https://query1.finance.yahoo.com/v8/finance/chart/${T}?period1=${P1}&period2=${P2}&interval=1d"
+  SYMBOL="$T"
+  if [ "$T" = "EURUSD" ]; then SYMBOL="EURUSD=X"; fi
+  URL="https://query1.finance.yahoo.com/v8/finance/chart/${SYMBOL}?period1=${P1}&period2=${P2}&interval=1d"
   curl -sS -A "$UA" "$URL" > "$OUT_DIR/$T.json"
   python3 - "$T" "$OUT_DIR/$T.json" "$OUT_DIR/$T.csv" <<'PYEOF'
 import json, sys, datetime

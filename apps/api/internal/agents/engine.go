@@ -75,12 +75,17 @@ func RunDay(ctx context.Context, database *db.DB, analyzer analyst.Analyzer, day
 	total := len(items)
 	for i, item := range items {
 		log.Printf("agents run-day %s: analizando noticia %d/%d — %s", day.Format("2006-01-02"), i+1, total, item.Title)
-		res, err := analyzer.Analyze(ctx, analyst.NewsInput{Title: item.Title, URL: item.URL, Source: item.Source})
+		res, err := analyzer.Analyze(ctx, analyst.NewsInput{Title: item.Title, URL: item.URL, Source: item.Source, Summary: item.Description()})
 		if err != nil {
 			log.Printf("agents run-day %s: noticia %d/%d fallo el analisis: %v", day.Format("2006-01-02"), i+1, total, err)
 			continue
 		}
 		analyses = append(analyses, analyzed{item: item, result: *res})
+	}
+	// Every analysis failing means the model is down, not that the day was
+	// quiet: fail so the day is recorded as an error and retried, not skipped.
+	if total > 0 && len(analyses) == 0 {
+		return nil, fmt.Errorf("ninguna de las %d noticias se pudo analizar (¿está encendido el modelo?)", total)
 	}
 	log.Printf("agents run-day %s: %d/%d noticias analizadas, decidiendo operaciones...", day.Format("2006-01-02"), len(analyses), total)
 
@@ -115,16 +120,15 @@ func RunDay(ctx context.Context, database *db.DB, analyzer analyst.Analyzer, day
 		// Both use a same-day snapshot (positions priced once, before the
 		// loop) rather than tracking a historical equity peak, which would
 		// need a new equity-snapshot table — a known simplification.
-		positionsValueCents, err := database.PositionsMarketValueCents(ctx, pf.ID)
+		positionsValueCents, err := database.PositionsMarketValueCents(ctx, pf.ID, day)
 		if err != nil {
 			return nil, err
 		}
 		totalEquityCents := cashCents + positionsValueCents
-		monthsFunded := int64((day.Year()-SimulationStart.Year())*12+int(day.Month())-int(SimulationStart.Month())) + 1
-		if monthsFunded < 1 {
-			monthsFunded = 1
+		totalFundedCents, err := database.TotalFundedCents(ctx, pf.ID)
+		if err != nil {
+			return nil, err
 		}
-		totalFundedCents := monthsFunded * profile.MonthlyAllowanceCents
 		drawdownPct := 0.0
 		if totalFundedCents > 0 && totalEquityCents < totalFundedCents {
 			drawdownPct = 1 - float64(totalEquityCents)/float64(totalFundedCents)
@@ -144,21 +148,19 @@ func RunDay(ctx context.Context, database *db.DB, analyzer analyst.Analyzer, day
 				continue
 			}
 			for _, assetName := range a.result.AffectedAssets {
-				ticker, ok := MapAssetName(assetName)
-				if !ok {
+				ticker, dir := Direction(assetName, a.result.DirectionalBias)
+				if dir == 0 {
 					continue
 				}
-				biasRaw := strings.TrimSpace(a.result.DirectionalBias[assetName])
-				bias := strings.ToLower(biasRaw)
 				priceCents, err := database.LatestPriceOnOrBefore(ctx, ticker, day)
 				if err != nil || priceCents <= 0 {
 					continue // no price data yet for this ticker/day — see docs/AGENTS.md
 				}
 
-				reasoning := fmt.Sprintf("%s (strength %d/10) on %q: %s", biasRaw, strength, a.item.Title, a.result.WhyItMatters)
+				reasoning := fmt.Sprintf("%s (strength %d/10) on %q: %s", biasLabel(dir), strength, a.item.Title, a.result.WhyItMatters)
 
-				switch bias {
-				case "bullish":
+				switch dir {
+				case 1:
 					if circuitBreakerActive {
 						continue // drawdown breaker: no new buys, only de-risking sells
 					}
@@ -199,7 +201,7 @@ func RunDay(ctx context.Context, database *db.DB, analyzer analyst.Analyzer, day
 					heldQty[ticker] += qty
 					trades = append(trades, toView(t, priceCents, reasoning, a.item))
 
-				case "bearish":
+				case -1:
 					qty := heldQty[ticker]
 					if qty <= 0 {
 						continue // no naked shorting — only close existing longs
@@ -228,6 +230,13 @@ func RunDay(ctx context.Context, database *db.DB, analyzer analyst.Analyzer, day
 		})
 	}
 	return results, nil
+}
+
+func biasLabel(dir int) string {
+	if dir > 0 {
+		return "Bullish"
+	}
+	return "Bearish"
 }
 
 func toView(t *db.Trade, priceCents int64, reasoning string, item db.NewsItem) TradeView {

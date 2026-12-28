@@ -32,3 +32,16 @@ func TestExtractiveSummarizer_Exactly100Lines(t *testing.T) {
 		t.Fatalf("expected 10 top, got %d", len(res.Top10))
 	}
 }
+
+func TestIsEuropeItemUsesWholeWords(t *testing.T) {
+	for title, want := range map[string]bool{
+		"Company value climbs after revenue beat": false,
+		"ECB holds rates":                         true,
+		"European shares slip":                    true,
+		"UK inflation cools":                      true,
+	} {
+		if got := isEuropeItem(&db.NewsItem{Title: title, Source: "CNBC"}); got != want {
+			t.Errorf("isEuropeItem(%q) = %v, want %v", title, got, want)
+		}
+	}
+}
