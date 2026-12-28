@@ -161,6 +161,38 @@ así que un `kill -9` no lo deja trabado.
 Al terminar (o al final de cada tramo) imprime el resumen final de ambas
 carteras: cash, valor de posiciones, equity total.
 
+## Dry run con un solo aporte (`cmd/dryrun`)
+
+Prueba rápida y aislada: 5.000 € ficticios por agente, noticias guardadas y
+precios reales. Trabaja en memoria y solo lee la base, así que no cambia las
+carteras de la web y se puede repetir cuantas veces haga falta.
+
+```bash
+./scripts/fetch-prices.sh                       # precios y EURUSD al día
+./scripts/dryrun-neon.sh -from=2026-11-01       # informe en tmp/dryrun/informe.md
+```
+
+Usa estrategias distintas de las de `run-day`, que se diferencian solo por
+umbrales y terminan operando igual:
+
+| | Conservador | Arriesgado |
+|---|---|---|
+| Punto de partida | 30 % SPY, 20 % TLT, 10 % GLD, 40 % efectivo | Todo en efectivo |
+| Noticias | Mueven cada peso ±10 puntos, una vez por semana | Abren y cierran posiciones, todos los días |
+| Condición | 3 noticias netas en 7 días | 2 noticias netas en 3 días y precio sobre su media de 20 ruedas |
+| Activos | SPY, TLT, GLD | QQQ, IWM, XLE, XLF, USO, BITO |
+| Freno | Mitad de acciones si cae 8 % | Vende con 8 % de pérdida; no compra si cae 20 % |
+| Referencia | El mismo reparto sin leer noticias | Comprar SPY y no tocarlo |
+
+El moderador revisa a cada agente al cierre de cada semana y aplica como máximo
+un cambio, dentro de límites fijos. Escribe a partir de los números, sin LLM,
+para que no pueda inventar operaciones. `signal_strength` no se usa: el modelo
+responde 8/10 casi siempre.
+
+Lo que se ejecuta en una rueda se decidió con noticias y precios anteriores a
+esa rueda. Los análisis del modelo quedan en `tmp/dryrun/analisis.json`: una
+corrida interrumpida se retoma y repetirla da el mismo resultado.
+
 ## Cómo saber qué días salieron bien
 
 `simulation_runs` es el registro por día de la corrida: `status`
