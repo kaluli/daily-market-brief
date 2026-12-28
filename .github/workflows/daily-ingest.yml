@@ -45,6 +45,15 @@ jobs:
         run: make summarize
         working-directory: .
 
+      # Después de lo importante, y sin frenar la corrida si Yahoo falla: la
+      # página de fondos sigue mostrando lo último que se guardó.
+      - name: Update fund history
+        continue-on-error: true
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: make funds
+        working-directory: .
+
       - name: Keep schedule alive
         env:
           GH_TOKEN: ${{ github.token }}

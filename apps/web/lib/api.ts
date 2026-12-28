@@ -325,3 +325,31 @@ export async function askAgentCoach(question: string): Promise<{
   }
   return r.json();
 }
+
+// --- Fund history ---
+
+export type FundMonth = {
+  month: string; // YYYY-MM
+  day: string; // día del último cierre
+  close: number;
+  low: number;
+  close_eur: number;
+  low_eur: number;
+};
+
+export type Fund = {
+  ticker: string;
+  name: string;
+  category: string;
+  description: string;
+  months: FundMonth[];
+};
+
+export type FundsHistory = { benchmark: string; updated_at: string; funds: Fund[] };
+
+export async function getFundsHistory(): Promise<FundsHistory> {
+  if (!hasApi()) throw new Error("API no configurada");
+  const r = await fetch(`${getApiUrl()}/api/funds`);
+  if (!r.ok) throw new Error("No se pudo cargar el historial de fondos");
+  return r.json();
+}

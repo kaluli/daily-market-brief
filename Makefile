@@ -1,4 +1,4 @@
-.PHONY: up down migrate ingest summarize backfill test install-all bootstrap-local run-api run-web seed-prices agents-run-day agents-feedback simulate
+.PHONY: up down migrate ingest summarize backfill test install-all bootstrap-local run-api run-web seed-prices funds agents-run-day agents-feedback simulate
 
 # Default day for summarize (today UTC)
 DAY ?= $(shell date -u +%Y-%m-%d)
@@ -26,6 +26,10 @@ backfill:
 # Load historical prices (run scripts/fetch-prices.sh first, in your own terminal)
 seed-prices:
 	cd apps/api && go run cmd/seed-prices/main.go -dir=../../data/prices
+
+# Historial mensual de fondos conocidos (página /fondos)
+funds:
+	cd apps/api && go run ./cmd/funds
 
 # Trigger one day of trading for both investor agents (API must be running)
 agents-run-day:

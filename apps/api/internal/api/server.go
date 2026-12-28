@@ -72,6 +72,9 @@ func (s *Server) routes() {
 	s.app.Get("/api/agents/feedback", s.agentsFeedbackHistory)
 	s.app.Post("/api/agents/feedback/:id/recommendation", s.feedbackRecommendationAction)
 
+	// Month-by-month history of well-known funds
+	s.app.Get("/api/funds", s.fundsHistory)
+
 	// Admin: panel HTML + API
 	s.app.Get("/admin", s.adminPage)
 	s.app.Get("/api/admin/sources", s.adminSourcesGet)

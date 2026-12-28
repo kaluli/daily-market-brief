@@ -122,7 +122,7 @@ ALTER TABLE agent_feedback ADD COLUMN IF NOT EXISTS recommendation_status TEXT N
 )
 
 func (db *DB) Migrate() error {
-	for _, m := range []string{MigrationNewsItems, MigrationDailySummaries, MigrationPortfoliosStub, MigrationAgentsSchema, MigrationAprilImprovements} {
+	for _, m := range []string{MigrationNewsItems, MigrationDailySummaries, MigrationPortfoliosStub, MigrationAgentsSchema, MigrationAprilImprovements, MigrationFundMonths} {
 		if _, err := db.Exec(m); err != nil {
 			return err
 		}
